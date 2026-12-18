@@ -113,6 +113,7 @@ kbd{font:600 11px/1 var(--font-mono);padding:4px 6px;border:1px solid var(--line
 .cell.act{box-shadow:none}
 .selbox{position:absolute;display:none;border:2px solid var(--select);pointer-events:none;z-index:2}
 .selbox.copied{border-style:dashed}
+.xbox{position:absolute;border:1px solid var(--select);pointer-events:none;z-index:2}
 .editor{position:absolute;z-index:3;height:26px;font:12.5px var(--font-mono);padding:0 6px;border:2px solid var(--select);outline:0;background:var(--cell);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.25);border-radius:0}
 
 /* podświetlenia (formatowanie warunkowe z arkusza); zawsze ciemny tekst na pastelu */
@@ -442,7 +443,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       });
       const view = this.view = el('div', 'gview'); view.style.width = (this.width + sbw) + 'px';
       const space = this.space = el('div', 'gspace'); space.style.width = this.width + 'px';
-      this.rowsEl = el('div'); this.selbox = el('div', 'selbox'); space.append(this.rowsEl, this.selbox); view.append(space);
+      this.rowsEl = el('div'); this.selbox = el('div', 'selbox'); this.xboxes = el('div'); space.append(this.rowsEl, this.xboxes, this.selbox); view.append(space);
       root.append(trap, head, view);
 
       view.addEventListener('scroll', () => this.schedule());
@@ -688,6 +689,10 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
         sb.style.display = 'block'; sb.style.left = (this.offs[g.c1] - 1) + 'px'; sb.style.top = (g.r1 * RH - 1) + 'px';
         sb.style.width = (this.offs[g.c2] + this.cols[g.c2].w - this.offs[g.c1] + 1) + 'px'; sb.style.height = ((g.r2 - g.r1 + 1) * RH + 1) + 'px';
       } else sb.style.display = 'none';
+      this.xboxes.replaceChildren(...this.extra.map(q => { // cienka ramka wokół każdego dołożonego obszaru
+        const b = el('div', 'xbox'); b.style.left = (this.offs[q.c1] - 1) + 'px'; b.style.top = (q.r1 * RH - 1) + 'px';
+        b.style.width = (this.offs[q.c2] + this.cols[q.c2].w - this.offs[q.c1] + 1) + 'px'; b.style.height = ((q.r2 - q.r1 + 1) * RH + 1) + 'px'; return b;
+      }));
       this.chs.forEach((h, i) => h.classList.toggle('on', all.some(q => i >= q.c1 && i <= q.c2)));
     }
   }
