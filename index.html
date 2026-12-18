@@ -370,6 +370,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
 <script id="ui">
 /* ===== Interfejs: karty, siatka z zaznaczaniem jak w arkuszu, schowek ===== */
 (function () {
+  const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
   const RH = 26, RNW = 46, MAX_ROWS = 100000, KEY = 'formuly.v1';
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -423,7 +424,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       this.card = card; const saved = (prefs.widths && prefs.widths[card.mod.id]) || {};
       this.cols = card.mod.cols.map(c => Object.assign({}, c, { w0: c.w, w: saved[c.key] >= 50 ? saved[c.key] : c.w }));
       this.data = {}; this.cols.forEach(c => { if (c.kind === 'in') this.data[c.key] = []; });
-      this.res = {}; this.sel = null; this.nRows = 100; this.undoStack = []; this.redoStack = []; this.editing = null; this.raf = 0;
+      this.res = {}; this.sel = null; this.extra = []; this.nRows = 100; this.undoStack = []; this.redoStack = []; this.editing = null; this.raf = 0;
       this.offs = []; let x = RNW; this.cols.forEach(c => { this.offs.push(x); x += c.w; }); this.width = x;
 
       const root = this.root = el('div', 'grid');
@@ -481,6 +482,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
     get(r, c) { const col = this.cols[c]; const a = col.kind === 'in' ? this.data[col.key] : (this.res.out && this.res.out[col.key]); const v = a && a[r]; return v == null ? '' : String(v); }
     set(c, r, v) { const a = this.data[this.cols[c].key]; if (!a || r >= MAX_ROWS) return; while (a.length < r) a.push(''); a[r] = v; }
     range() { const s = this.sel; return { r1: Math.min(s.r1, s.r2), r2: Math.max(s.r1, s.r2), c1: Math.min(s.c1, s.c2), c2: Math.max(s.c1, s.c2) }; }
+    ranges() { return this.sel ? this.extra.concat([this.range()]) : []; } // ⌘+klik dokłada kolejne obszary
     lastUsed(c1, c2) { let n = 0; for (let c = c1; c <= c2; c++) { const col = this.cols[c]; n = Math.max(n, used(col.kind === 'in' ? this.data[col.key] : (this.res.out && this.res.out[col.key]))); } return n; }
     firstIn() { const i = this.cols.findIndex(c => c.kind === 'in'); return i < 0 ? 0 : i; }
 
@@ -488,7 +490,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       if (activeGrid && activeGrid !== this) activeGrid.clearSel();
       activeGrid = this; this.trap.focus({ preventScroll: true }); this.trap.select();
     }
-    clearSel() { this.commitEdit(false); this.sel = null; this.render(); this.card.updateFoot(); }
+    clearSel() { this.commitEdit(false); this.sel = null; this.extra = []; this.render(); this.card.updateFoot(); }
     selChanged() { this.render(); this.card.updateFoot(); }
 
     hit(x, y) {
@@ -504,10 +506,11 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       if (this.editing && e.target === this.editing.input) return;
       e.preventDefault(); this.commitEdit(false); this.activate();
       const last = this.cols.length - 1, p = this.hit(e.clientX, e.clientY);
-      if (mode === 'all') { this.sel = { r1: 0, c1: 0, r2: this.nRows - 1, c2: last }; this.selChanged(); return; }
+      if (mode === 'all') { this.extra = []; this.sel = { r1: 0, c1: 0, r2: this.nRows - 1, c2: last }; this.selChanged(); return; }
       if (mode === 'col') { const h = e.target.closest('.ch'); if (!h) return; p.c = +h.dataset.c; }
       if (!mode) mode = p.inRn ? 'row' : 'cell';
-      const ext = e.shiftKey && this.sel;
+      const ext = e.shiftKey && this.sel, add = !e.shiftKey && this.sel && (IS_MAC ? e.metaKey : e.ctrlKey);
+      if (add) this.extra.push(this.range()); else if (!ext) this.extra = [];
       if (mode === 'cell') { if (ext) { this.sel.r2 = p.r; this.sel.c2 = p.c; } else this.sel = { r1: p.r, c1: p.c, r2: p.r, c2: p.c }; }
       if (mode === 'row') { if (ext) { this.sel.r2 = p.r; this.sel.c1 = 0; this.sel.c2 = last; } else this.sel = { r1: p.r, c1: 0, r2: p.r, c2: last }; }
       if (mode === 'col') { if (ext) { this.sel.c2 = p.c; this.sel.r1 = 0; this.sel.r2 = this.nRows - 1; } else this.sel = { r1: 0, c1: p.c, r2: this.nRows - 1, c2: p.c }; }
@@ -534,7 +537,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       const s = this.sel; if (!s) return false; const last = this.cols.length - 1;
       const r0 = extend ? s.r2 : s.r1, c0 = extend ? s.c2 : s.c1, r = clamp(r0 + dr, 0, this.nRows - 1), c = clamp(c0 + dc, 0, last);
       const moved = r !== r0 || c !== c0;
-      if (extend) { s.r2 = r; s.c2 = c; } else this.sel = { r1: r, c1: c, r2: r, c2: c };
+      if (extend) { s.r2 = r; s.c2 = c; } else { this.extra = []; this.sel = { r1: r, c1: c, r2: r, c2: c }; }
       this.scrollToRow(r); this.selChanged(); return moved;
     }
 
@@ -545,7 +548,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       const s = this.sel, last = this.cols.length - 1;
       if (meta) {
         const lk = k.toLowerCase();
-        if (lk === 'a') { this.sel = { r1: 0, c1: 0, r2: this.nRows - 1, c2: last }; this.selChanged(); e.preventDefault(); }
+        if (lk === 'a') { this.extra = []; this.sel = { r1: 0, c1: 0, r2: this.nRows - 1, c2: last }; this.selChanged(); e.preventDefault(); }
         else if (lk === 'z') { e.preventDefault(); e.shiftKey ? this.card.redo() : this.card.undo(); }
         else if (lk === 'y') { e.preventDefault(); this.card.redo(); }
         else if (k.startsWith('Arrow')) {
@@ -575,7 +578,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       const s = this.sel; if (!s) return false;
       const c = s.c1, r = s.r1, col = this.cols[c];
       if (col.kind !== 'in') { toast('To kolumna z wynikiem. Wpisuj i wklejaj w kolumnach z etykietą „wklej”.', true); return false; }
-      this.sel = { r1: r, c1: c, r2: r, c2: c }; this.scrollToRow(r); this.render();
+      this.extra = []; this.sel = { r1: r, c1: c, r2: r, c2: c }; this.scrollToRow(r); this.render();
       const input = el('input', 'editor'); input.type = 'text'; input.setAttribute('aria-label', col.label + ', wiersz ' + (r + 1));
       input.setAttribute('autocomplete', 'off'); input.setAttribute('spellcheck', 'false');
       const orig = this.get(r, c); input.value = initial == null ? orig : initial;
@@ -599,18 +602,21 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
     }
 
     clearCells() {
-      const g = this.range(); let any = false;
-      for (let c = g.c1; c <= g.c2; c++) if (this.cols[c].kind === 'in') any = true;
+      const rs = this.ranges(); let any = false;
+      rs.forEach(g => { for (let c = g.c1; c <= g.c2; c++) if (this.cols[c].kind === 'in') any = true; });
       if (!any) { toast('Wyniku nie trzeba kasować. Usuń dane z kolumn z etykietą „wklej”.', true); return; }
-      this.card.mutate(() => {
+      this.card.mutate(() => rs.forEach(g => {
         for (let c = g.c1; c <= g.c2; c++) { const col = this.cols[c]; if (col.kind !== 'in') continue; const a = this.data[col.key]; for (let r = g.r1; r <= Math.min(g.r2, a.length - 1); r++) a[r] = ''; }
-      });
+      }));
     }
 
     selectionRows() {
-      const g = this.range(), end = Math.max(g.r1, Math.min(g.r2, this.lastUsed(g.c1, g.c2) - 1)), rows = [];
-      for (let r = g.r1; r <= end; r++) { const row = []; for (let c = g.c1; c <= g.c2; c++) row.push(this.get(r, c)); rows.push(row); }
-      return rows;
+      const rs = this.ranges(), colSet = new Set(), rowSet = new Set();
+      rs.forEach(g => { for (let c = g.c1; c <= g.c2; c++) colSet.add(c); });
+      const cs = [...colSet].sort((x, y) => x - y), end = this.lastUsed(cs[0], cs[cs.length - 1]) - 1;
+      rs.forEach(g => { const last = Math.max(g.r1, Math.min(g.r2, end)); for (let r = g.r1; r <= last; r++) rowSet.add(r); });
+      const has = (r, c) => rs.some(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2);
+      return [...rowSet].sort((x, y) => x - y).map(r => cs.map(c => has(r, c) ? this.get(r, c) : ''));
     }
     onCopy(e, cut) {
       if (!this.sel) return;
@@ -624,6 +630,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
     paste(text) {
       const rows = parseTSV(text); if (!rows.length) { toast('Schowek jest pusty.', true); return; }
       if (!this.sel) { const c = this.firstIn(); this.sel = { r1: 0, c1: c, r2: 0, c2: c }; }
+      this.extra = [];
       const g = this.range(), width = Math.max(...rows.map(r => r.length));
       const single = rows.length === 1 && width === 1, whole = g.r2 - g.r1 >= this.nRows - 1;
       let targets = 0, skipped = 0;
@@ -650,21 +657,21 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       let n = 0; this.cols.forEach((c, i) => { n = Math.max(n, this.lastUsed(i, i)); });
       this.nRows = Math.min(MAX_ROWS, Math.max(100, n + 50));
       this.space.style.height = (this.nRows * RH) + 'px';
-      if (this.sel) { const m = this.nRows - 1; this.sel.r1 = Math.min(this.sel.r1, m); this.sel.r2 = Math.min(this.sel.r2, m); }
+      if (this.sel) { const m = this.nRows - 1; this.sel.r1 = Math.min(this.sel.r1, m); this.sel.r2 = Math.min(this.sel.r2, m); this.extra.forEach(g => { g.r1 = Math.min(g.r1, m); g.r2 = Math.min(g.r2, m); }); }
     }
     schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.render(); }); }
     render() {
       const v = this.view, first = Math.max(0, Math.floor(v.scrollTop / RH) - 3), lastRow = Math.min(this.nRows - 1, Math.ceil((v.scrollTop + (v.clientHeight || 260)) / RH) + 3);
-      const g = this.sel ? this.range() : null, s = this.sel, frag = document.createDocumentFragment();
+      const g = this.sel ? this.range() : null, s = this.sel, all = this.ranges(), frag = document.createDocumentFragment();
       const cls = this.res.cls || {}, bg = this.res.bg || {};
       for (let r = first; r <= lastRow; r++) {
         const row = el('div', 'row'); row.style.top = (r * RH) + 'px';
-        const inRow = g && r >= g.r1 && r <= g.r2;
+        const inRow = all.some(q => r >= q.r1 && r <= q.r2);
         row.append(el('div', 'rn' + (inRow ? ' on' : ''), r + 1));
         for (let c = 0; c < this.cols.length; c++) {
           const col = this.cols[c], val = this.get(r, c);
           let k = 'cell ' + col.kind; const hc = cls[col.key] && cls[col.key][r]; if (hc && val !== '') k += ' ' + hc;
-          if (inRow && c >= g.c1 && c <= g.c2) k += (r === s.r1 && c === s.c1) ? ' sel act' : ' sel';
+          if (inRow && all.some(q => r >= q.r1 && r <= q.r2 && c >= q.c1 && c <= q.c2)) k += (r === s.r1 && c === s.c1) ? ' sel act' : ' sel';
           const cell = el('div', k); cell.style.width = col.w + 'px';
           if (val !== '') {
             cell.textContent = col.ws ? val.replace(/ /g, '·').replace(/\t/g, '⇥').replace(/\n/g, '↵') : val.replace(/\n/g, '↵');
@@ -681,7 +688,7 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
         sb.style.display = 'block'; sb.style.left = (this.offs[g.c1] - 1) + 'px'; sb.style.top = (g.r1 * RH - 1) + 'px';
         sb.style.width = (this.offs[g.c2] + this.cols[g.c2].w - this.offs[g.c1] + 1) + 'px'; sb.style.height = ((g.r2 - g.r1 + 1) * RH + 1) + 'px';
       } else sb.style.display = 'none';
-      this.chs.forEach((h, i) => h.classList.toggle('on', !!g && i >= g.c1 && i <= g.c2));
+      this.chs.forEach((h, i) => h.classList.toggle('on', all.some(q => i >= q.c1 && i <= q.c2)));
     }
   }
 
@@ -787,8 +794,9 @@ if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, 
       this.sumEl.textContent = res.summary != null && res.summary !== '' ? res.summary : (n ? 'Wierszy z danymi: ' + n : (this.ta ? '' : 'Pusto. Kliknij komórkę i wklej dane.'));
       let t = '';
       if (g.sel) {
-        const r = g.range(), cells = (r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1);
-        if (cells > 1) { let filled = 0; const end = Math.min(r.r2, g.lastUsed(r.c1, r.c2) - 1); for (let i = r.r1; i <= end; i++) for (let c = r.c1; c <= r.c2; c++) if (g.get(i, c) !== '') filled++; t = 'Zaznaczone niepuste komórki: ' + filled; }
+        let cells = 0, filled = 0;
+        g.ranges().forEach(r => { cells += (r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1); const end = Math.min(r.r2, g.lastUsed(r.c1, r.c2) - 1); for (let i = r.r1; i <= end; i++) for (let c = r.c1; c <= r.c2; c++) if (g.get(i, c) !== '') filled++; });
+        if (cells > 1) t = 'Zaznaczone niepuste komórki: ' + filled;
       }
       this.selEl.textContent = t;
     }
