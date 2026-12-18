@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Formuły</title>
+<meta name="claude:search" content="Formuły to zestaw małych narzędzi do pracy na listach tekstu, nazw plików i kodów EAN. Wklejasz dane do siatki podobnej do arkusza, a strona obcina znaki, porównuje dwie listy, liczy powtórzenia, zamienia znaki, dzieli tekst na kolumny i łączy nazwy do wyszukiwania. Karty narzędzi stoją obok siebie w jednym rzędzie przewijanym w bok, jest tryb jasny i ciemny. Każdą kartę można przesuwać, ukrywać i z której można skopiować wynik. Inne nazwy: pomocnik do arkuszy, text tools, porównywarka list.">
+<style>
+/* Układ: nagłówek z listą narzędzi, pod nim jeden rząd kart obok siebie, przewijany w bok; każda karta to mały arkusz na całą wysokość okna. */
+:root{
+  --bg:#efecf3;
+  --surface:#fbfafc;
+  --cell:#ffffff;
+  --ink:#1d1826;
+  --muted:#6a6277;
+  --line:#dbd5e4;
+  --accent:#c81e93;
+  --select:#1a6fe0;
+  --sel-fill:rgba(26,111,224,.13);
+  --shadow:0 1px 2px rgba(40,20,60,.06),0 6px 18px rgba(40,20,60,.06);
+  --hue-l:0.56;
+  --font-ui:"Avenir Next","Avenir","Segoe UI",system-ui,sans-serif;
+  --font-display:"Avenir Next Condensed","Arial Narrow","Avenir Next",system-ui,sans-serif;
+  --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+:root[data-mode="dark"]{
+  --bg:#16131c; --surface:#201c28; --cell:#1a1721; --ink:#ece8f2; --muted:#a199ae; --line:#3a3446;
+  --accent:#ff62cb; --select:#6aa7ff; --sel-fill:rgba(106,167,255,.22);
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25); --hue-l:0.74;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--ink);font:14px/1.45 var(--font-ui);-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--select);outline-offset:2px}
+
+/* ---------- nagłówek ---------- */
+.mast{flex:none;background:var(--bg);border-bottom:1px solid var(--line);padding:14px 20px 12px;display:flex;flex-direction:column;gap:10px}
+.mast-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px}
+.mast h1{margin:0;font:800 40px/0.95 var(--font-display);letter-spacing:.01em;text-transform:uppercase}
+.mast h1 span{color:var(--accent)}
+.lede{margin:0;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.keys{display:inline-flex;gap:3px;align-items:center}
+kbd{font:600 11px/1 var(--font-mono);padding:4px 6px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;background:var(--surface);color:var(--ink)}
+.keys.old{position:relative;opacity:.75}
+.keys.old::after{content:"";position:absolute;left:-3px;right:-3px;top:50%;border-top:2px solid var(--accent);transform:rotate(-8deg)}
+.nav{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:3px 10px 3px 8px;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:oklch(var(--hue-l) 0.16 var(--h))}
+.chip[aria-pressed="false"]{opacity:.5;text-decoration:line-through;background:transparent}
+.mode{margin-left:auto}
+.link{border:0;background:none;color:var(--muted);text-decoration:underline;cursor:pointer;font-size:12px;padding:3px 4px}
+
+/* ---------- tablica i karty ---------- */
+.board{flex:1;min-height:0;display:flex;flex-wrap:nowrap;align-items:stretch;gap:16px;padding:16px 20px;overflow-x:auto;overflow-y:hidden}
+.card{--hue:oklch(var(--hue-l) 0.16 var(--h));flex:none;width:min-content;max-height:100%;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-top:4px solid var(--hue);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px 10px;display:flex;flex-direction:column;gap:10px}
+.card[hidden]{display:none}
+.card.dragging{opacity:.45}
+.card-head{display:flex;align-items:flex-start;gap:8px}
+.grip{flex:none;cursor:grab;border:0;background:none;color:var(--muted);padding:3px 2px;border-radius:4px;font-size:16px;line-height:1}
+.grip:active{cursor:grabbing}
+.card h2{flex:1;margin:0;font:700 21px/1.1 var(--font-display);letter-spacing:.015em;text-transform:uppercase;text-wrap:balance}
+.icon{flex:none;border:0;background:none;color:var(--muted);cursor:pointer;width:24px;height:24px;border-radius:5px;font-size:13px;line-height:1}
+.icon:hover,.grip:hover{background:var(--line);color:var(--ink)}
+.desc{margin:0;color:var(--muted);font-size:13px}
+.badge{align-self:flex-start;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--hue);border:1px dashed var(--hue);border-radius:4px;padding:1px 6px}
+.badge[hidden]{display:none}
+.settings{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.field{display:flex;align-items:center;gap:6px;font-size:13px}
+.field input{width:74px;border:1px solid var(--line);background:var(--cell);border-radius:6px;padding:4px 7px;font-family:var(--font-mono);font-size:13px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--cell)}
+.seg button{border:0;background:none;padding:4px 10px;cursor:pointer;font-size:13px}
+.seg button[aria-checked="true"]{background:var(--hue);color:#fff;font-weight:600}
+:root[data-mode="dark"] .seg button[aria-checked="true"]{color:#14101a}
+.ta{width:100%;min-height:64px;resize:vertical;border:1px solid var(--line);background:var(--cell);border-radius:6px;padding:7px 8px;font:12.5px/1.4 var(--font-mono)}
+.actions{display:flex;flex-wrap:wrap;gap:6px}
+.btn{border:1px solid var(--line);background:var(--cell);border-radius:6px;padding:5px 11px;cursor:pointer;font-size:13px;font-weight:500;white-space:nowrap}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+.btn.quiet{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.sw{width:22px;height:13px;border-radius:3px;border:1px solid rgba(0,0,0,.12);font:700 9px/11px var(--font-mono);text-align:center}
+.result{border:1px solid var(--line);border-radius:6px;background:color-mix(in oklab,var(--hue) 8%,var(--cell));padding:7px 8px;font:12.5px/1.45 var(--font-mono);max-height:110px;overflow:auto;overflow-wrap:anywhere;min-height:34px}
+.result:empty::before{content:"Tu pojawi się złączony tekst";color:var(--muted)}
+.foot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;min-height:18px}
+
+/* ---------- siatka ---------- */
+.grid{position:relative;flex:1 0 auto;display:flex;flex-direction:column;width:fit-content;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:var(--cell)}
+.grid:focus-within{border-color:var(--select)}
+.trap{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;margin:0;resize:none;pointer-events:none}
+.ghead{flex:none;display:flex;border-bottom:1px solid var(--line);background:var(--surface);user-select:none;-webkit-user-select:none}
+.corner{flex:none;width:46px;border-right:1px solid var(--line);cursor:pointer}
+.ch{position:relative;flex:none;padding:5px 8px;border-right:1px solid var(--line);cursor:pointer;display:flex;gap:6px;align-items:baseline;justify-content:space-between;white-space:nowrap;overflow:hidden;font-size:12.5px;font-weight:600}
+.rz{position:absolute;right:0;top:0;bottom:0;width:9px;cursor:col-resize}
+.rz:hover,.rz:active{background:var(--select);opacity:.55}
+.ch .tag{margin-right:4px;font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.ch.out{background:color-mix(in oklab,var(--hue) 16%,var(--surface))}
+.ch.out .tag{color:var(--hue)}
+.ch.on,.corner.on{box-shadow:inset 0 -2px 0 var(--select)}
+.gview{position:relative;flex:1 1 0;min-height:182px;overflow-y:scroll;overflow-x:hidden}
+.gspace{position:relative}
+.row{position:absolute;left:0;display:flex;height:26px}
+.rn{flex:none;width:46px;height:26px;line-height:25px;text-align:center;font:11px/25px var(--font-mono);color:var(--muted);background:var(--surface);border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;user-select:none;-webkit-user-select:none}
+.rn.on{color:var(--select);font-weight:700}
+.cell{flex:none;height:26px;line-height:25px;padding:0 7px;font:12.5px/25px var(--font-mono);white-space:pre;overflow:hidden;text-overflow:ellipsis;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:cell;user-select:none;-webkit-user-select:none}
+.cell.out{background:color-mix(in oklab,var(--hue) 7%,var(--cell))}
+.cell.sel{box-shadow:inset 0 0 0 99px var(--sel-fill)}
+.cell.act{box-shadow:none}
+.selbox{position:absolute;display:none;border:2px solid var(--select);pointer-events:none;z-index:2}
+.selbox.copied{border-style:dashed}
+.editor{position:absolute;z-index:3;height:26px;font:12.5px var(--font-mono);padding:0 6px;border:2px solid var(--select);outline:0;background:var(--cell);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.25);border-radius:0}
+
+/* podświetlenia (formatowanie warunkowe z arkusza); zawsze ciemny tekst na pastelu */
+.h-red,.cell.h-red{background:#ff6b6b;color:#2a0707}
+.h-green,.cell.h-green{background:#cdeec2;color:#12300a}
+.h-pink,.cell.h-pink{background:#ffd6e0;color:#3d0d1c}
+.h-magenta,.cell.h-magenta{background:#f7a3ee;color:#3a0735}
+.h-rose,.cell.h-rose{background:#f4cccc;color:#3d1010}
+.h-navy,.cell.h-navy{background:#e2daf3;color:#0f44b4;font-weight:700}
+.h-scale,.cell.h-scale{color:#1d1826}
+
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:8px;font-size:13px;font-weight:500;box-shadow:0 6px 24px rgba(0,0,0,.3);z-index:50;max-width:min(90vw,520px);text-align:center;opacity:0;pointer-events:none;transition:opacity .15s}
+.toast.show{opacity:1}
+.toast.warn{background:#b3261e;color:#fff}
+@media (prefers-reduced-motion: reduce){.toast{transition:none}}
+@media (max-width:560px){.mast h1{font-size:32px}.board{padding:12px 16px}}
+</style>
+</head>
+<body>
+
+<header class="mast">
+  <div class="mast-top">
+    <h1>Formuły<span>.</span></h1>
+    <p class="lede">
+      <span class="keys old" aria-hidden="true"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>V</kbd></span>
+      <span class="keys"><kbd>⌘</kbd><kbd>V</kbd></span>
+      <span>Wklejaj zwykłym skrótem. Tu jest tylko tekst, więc formatowania nie da się zepsuć.</span>
+    </p>
+    <button class="btn mode" id="mode-toggle" type="button">Tryb ciemny</button>
+  </div>
+  <nav class="nav" id="nav" aria-label="Pokaż lub ukryj narzędzia"></nav>
+</header>
+
+<main class="board" id="board"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script id="logic">
+/* ===== Logika narzędzi: czyste funkcje, bez dostępu do strony ===== */
+const S = v => v == null ? '' : String(v);
+const N = v => { const n = parseInt(v, 10); return isFinite(n) && n > 0 ? n : 0; };
+const used = a => { let n = a ? a.length : 0; while (n > 0 && (a[n - 1] == null || a[n - 1] === '')) n--; return n; };
+const mapRows = (arr, fn) => { const n = used(arr), o = []; for (let i = 0; i < n; i++) o.push(fn(S(arr[i]))); return o; };
+const countMap = arr => { const m = new Map(); for (const v of arr) { if (v) { const k = S(v).toLowerCase(); m.set(k, (m.get(k) || 0) + 1); } } return m; };
+const dupClasses = (arr, cls) => { const m = countMap(arr); return arr.map(v => v && m.get(S(v).toLowerCase()) > 1 ? cls : ''); };
+const collator = new Intl.Collator('pl', { numeric: true, sensitivity: 'variant' });
+
+function scaleColor(t) { // skala kolorów z arkusza: niebieski, róż, czerwony
+  const stops = [[208, 226, 241], [236, 211, 222], [239, 179, 179]];
+  const seg = t < 0.5 ? 0 : 1, u = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+  const c = stops[seg].map((a, i) => Math.round(a + (stops[seg + 1][i] - a) * u));
+  return 'rgb(' + c.join(',') + ')';
+}
+
+function parseTSV(t) {
+  t = S(t).replace(/\r\n?/g, '\n');
+  const simple = () => t.split('\n').map(l => l.split('\t'));
+  let rows;
+  if (t.indexOf('"') < 0) rows = simple();
+  else {
+    rows = []; let row = [], f = '', i = 0, q = false, start = true;
+    while (i < t.length) {
+      const ch = t[i];
+      if (q) { if (ch === '"') { if (t[i + 1] === '"') { f += '"'; i += 2; continue; } q = false; i++; continue; } f += ch; i++; continue; }
+      if (start && ch === '"') { q = true; start = false; i++; continue; }
+      if (ch === '\t') { row.push(f); f = ''; start = true; i++; continue; }
+      if (ch === '\n') { row.push(f); rows.push(row); row = []; f = ''; start = true; i++; continue; }
+      f += ch; start = false; i++;
+    }
+    if (q) rows = simple(); else { row.push(f); rows.push(row); }
+  }
+  while (rows.length && rows[rows.length - 1].every(c => c === '')) rows.pop();
+  return rows;
+}
+const tsvField = v => /[\t\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+const toTSV = rows => rows.map(r => r.map(tsvField).join('\t')).join('\n');
+
+const MODULES = [
+  {
+    id: 'trim', h: 285, title: 'Usuń znaki z początku lub końca',
+    desc: 'Obcina podaną liczbę znaków w każdym wierszu. Na przykład 4 znaki z końca usuwają „.jpg”.',
+    settings: [
+      { key: 'mode', type: 'seg', label: 'Usuń', options: [['end', 'z końca'], ['start', 'z początku']], def: 'end' },
+      { key: 'n', type: 'num', label: 'Ile znaków', def: 4 }
+    ],
+    cols: [{ key: 'in', label: 'Tekst', kind: 'in', w: 230 }, { key: 'out', label: 'Po obcięciu', kind: 'out', w: 230 }],
+    legend: [['h-navy', 'duplikat w wyniku (ani dobrze, ani źle)']],
+    compute(d, s) {
+      const n = N(s.n);
+      const out = mapRows(d.in, v => v === '' || n > v.length ? '' : (s.mode === 'start' ? v.slice(n) : v.slice(0, v.length - n)));
+      return { out: { out }, cls: { out: dupClasses(out, 'h-navy') } };
+    },
+    example: { in: ['kurtka_zimowa_01.jpg', 'kurtka_zimowa_02.jpg', 'buty_skora_01.jpg', 'buty_skora_01.png'] }
+  },
+  {
+    id: 'compare', h: 150, title: 'Porównaj dwie listy',
+    desc: 'Sprawdza, czy to, co jest na checkliście, ma swoje pliki, i odwrotnie.',
+    cols: [{ key: 'a', label: 'Lista 1 (checklista)', kind: 'in', w: 230 }, { key: 'b', label: 'Lista 2 (pliki)', kind: 'in', w: 230 }],
+    legend: [['h-green', 'jest w obu listach'], ['h-pink', 'brak w drugiej liście'], ['h-red', 'duplikat w tej samej liście, usuń jeden']],
+    copies: [['only1', 'Kopiuj tylko z listy 1'], ['only2', 'Kopiuj tylko z listy 2']],
+    compute(d) {
+      const a = (d.a || []).map(S), b = (d.b || []).map(S), ca = countMap(a), cb = countMap(b);
+      const mark = (arr, own, other) => arr.map(v => { if (!v) return ''; const k = v.toLowerCase(); return own.get(k) > 1 ? 'h-red' : other.has(k) ? 'h-green' : 'h-pink'; });
+      const only = (arr, other) => [...new Set(arr.filter(v => v && !other.has(v.toLowerCase())))];
+      const o1 = only(a, cb), o2 = only(b, ca);
+      const both = [...ca.keys()].filter(k => cb.has(k)).length;
+      const dups = [...ca.values()].filter(n => n > 1).length + [...cb.values()].filter(n => n > 1).length;
+      return {
+        cls: { a: mark(a, ca, cb), b: mark(b, cb, ca) },
+        summary: 'W obu: ' + both + ' · tylko w 1: ' + o1.length + ' · tylko w 2: ' + o2.length + ' · zduplikowane: ' + dups,
+        copies: { only1: o1.join('\n'), only2: o2.join('\n') }
+      };
+    },
+    example: { a: ['5901234567801', '5901234567802', '5901234567803', '5901234567804', '5901234567804'], b: ['5901234567801', '5901234567803', '5901234567805'] }
+  },
+  {
+    id: 'unique', h: 215, title: 'Unikalne wartości i liczba powtórzeń',
+    desc: 'Robi z listy posortowaną listę bez powtórzeń i liczy, ile razy każda pozycja wystąpiła. Kolor pokazuje pozycje odstające od większości.',
+    cols: [{ key: 'in', label: 'Nazwa', kind: 'in', w: 220 }, { key: 'u', label: 'Unikalne, posortowane', kind: 'out', w: 220 }, { key: 'n', label: 'Powtórzeń', kind: 'out', w: 104 }],
+    compute(d) {
+      const m = new Map(); let total = 0;
+      for (const raw of d.in || []) { const v = S(raw); if (v === '') continue; total++; m.set(v, (m.get(v) || 0) + 1); }
+      const keys = [...m.keys()].sort(collator.compare), counts = keys.map(k => m.get(k));
+      const min = Math.min(...counts), max = Math.max(...counts);
+      const bg = counts.map(c => max > min ? scaleColor((c - min) / (max - min)) : '');
+      return { out: { u: keys, n: counts.map(String) }, bg: { n: bg }, summary: total ? 'Unikalnych: ' + keys.length + ' z ' + total + ' wierszy' : '' };
+    },
+    example: { in: ['5901234567803', '5901234567801', '5901234567801', '5901234567802', '5901234567801', '5901234567803', '5901234567804'] }
+  },
+  {
+    id: 'detect', h: 20, title: 'Wykryj znaki w wierszach',
+    desc: 'Podświetla wiersze, które zawierają którykolwiek z podanych znaków lub fragmentów. Spacja w pierwszej kolumnie jest pokazana jako kropka „·”.',
+    cols: [{ key: 'p', label: 'Wykryj te znaki', kind: 'in', w: 140, ws: true }, { key: 't', label: 'W tych wierszach', kind: 'in', w: 300 }],
+    legend: [['h-rose', 'wiersz zawiera szukany znak']],
+    copies: [['hits', 'Kopiuj znalezione']],
+    compute(d) {
+      const pats = (d.p || []).map(S).filter(v => v !== '').map(v => v.toLowerCase());
+      const hits = [];
+      const cls = (d.t || []).map(raw => { const v = S(raw); if (v === '' || !pats.length) return ''; const l = v.toLowerCase(); if (pats.some(p => l.includes(p))) { hits.push(v); return 'h-rose'; } return ''; });
+      return { cls: { t: cls }, summary: pats.length ? 'Znaleziono w wierszach: ' + hits.length : 'Wpisz szukane znaki w pierwszej kolumnie', copies: { hits: hits.join('\n') } };
+    },
+    example: { p: [' ', 'ż', '__'], t: ['kurtka_01.jpg', 'kurtka 02.jpg', 'żakiet_03.jpg', 'spodnie__04.jpg', 'buty_05.jpg'] }
+  },
+  {
+    id: 'replace', h: 320, title: 'Znajdź i zamień, wiele naraz',
+    desc: 'Każda para z dwóch pierwszych kolumn jest zamieniana po kolei w całym tekście. Puste „na to” oznacza usunięcie. Wielkość liter ma znaczenie.',
+    cols: [
+      { key: 'f', label: 'Podmień to', kind: 'in', w: 110, ws: true }, { key: 'r', label: 'Na to', kind: 'in', w: 110, ws: true },
+      { key: 'in', label: 'Tekst', kind: 'in', w: 220 }, { key: 'out', label: 'Po zamianie', kind: 'out', w: 220 }
+    ],
+    legend: [['h-navy', 'duplikat w wyniku']],
+    compute(d) {
+      const pairs = []; const n = Math.max(used(d.f), used(d.r));
+      for (let i = 0; i < n; i++) { const f = S(d.f[i]); if (f !== '') pairs.push([f, S(d.r && d.r[i])]); }
+      const out = mapRows(d.in, v => { for (const [f, r] of pairs) v = v.split(f).join(r); return v; });
+      return { out: { out }, cls: { out: dupClasses(out, 'h-navy') }, summary: 'Aktywnych zamian: ' + pairs.length };
+    },
+    example: { f: [',', ' ', 'ł'], r: ['', '_', 'l'], in: ['30250095_161606,', 'płaszcz zimowy,', '30250095_193936,'] }
+  },
+  {
+    id: 'mid', h: 55, title: 'Fragment tekstu',
+    desc: 'Wycina kawałek ze środka: od którego znaku zacząć i ile znaków wziąć.',
+    settings: [{ key: 'from', type: 'num', label: 'Od znaku nr', def: 1 }, { key: 'len', type: 'num', label: 'Ile znaków', def: 8 }],
+    cols: [{ key: 'in', label: 'Tekst', kind: 'in', w: 230 }, { key: 'out', label: 'Fragment', kind: 'out', w: 230 }],
+    compute(d, s) {
+      const from = N(s.from), len = N(s.len);
+      return { out: { out: mapRows(d.in, v => from < 1 ? '' : v.substr(from - 1, len)) } };
+    },
+    example: { in: ['13860013_Oatmeal_10.JPG', '13860013_Laurel_11.JPG', '14700003_Nomad_10.JPG'] }
+  },
+  {
+    id: 'lr', h: 95, title: 'Pierwsze lub ostatnie znaki',
+    desc: 'Zostawia tylko początek albo tylko koniec każdego wiersza.',
+    settings: [
+      { key: 'mode', type: 'seg', label: 'Zostaw', options: [['first', 'pierwsze'], ['last', 'ostatnie']], def: 'first' },
+      { key: 'n', type: 'num', label: 'Ile znaków', def: 13 }
+    ],
+    cols: [{ key: 'in', label: 'Tekst', kind: 'in', w: 250 }, { key: 'out', label: 'Wynik', kind: 'out', w: 210 }],
+    compute(d, s) {
+      const n = N(s.n);
+      return { out: { out: mapRows(d.in, v => n === 0 ? '' : s.mode === 'last' ? (n >= v.length ? v : v.slice(v.length - n)) : v.slice(0, n)) } };
+    },
+    example: { in: ['AB12C3DEF-G11_FRONT_1.jpg', 'AB12C3DEF-G11_BACK_2.jpg', 'XY98Z7QRS-T22_FRONT_1.jpg'] }
+  },
+  {
+    id: 'split', h: 185, title: 'Podziel tekst na kolumny',
+    desc: 'Dzieli każdy wiersz w miejscach, gdzie występuje separator. Najpierw może odciąć końcówkę, np. 4 znaki, czyli „.psd”. Gwiazdki są usuwane.',
+    settings: [{ key: 'sep', type: 'text', label: 'Separator', def: '--' }, { key: 'cut', type: 'num', label: 'Usuń ostatnich znaków', def: 4 }],
+    cols: [
+      { key: 'in', label: 'Tekst', kind: 'in', w: 300 },
+      { key: 'o1', label: 'Część 1', kind: 'out', w: 150 }, { key: 'o2', label: 'Część 2', kind: 'out', w: 150 }, { key: 'o3', label: 'Część 3', kind: 'out', w: 110 },
+      { key: 'o4', label: 'Część 4', kind: 'out', w: 110 }, { key: 'o5', label: 'Część 5', kind: 'out', w: 110 }
+    ],
+    compute(d, s) {
+      const sep = S(s.sep), cut = N(s.cut), out = { o1: [], o2: [], o3: [], o4: [], o5: [] };
+      const n = used(d.in);
+      for (let i = 0; i < n; i++) {
+        let v = S(d.in[i]).split('*').join('');
+        v = cut > v.length ? '' : v.slice(0, v.length - cut);
+        let parts = sep === '' ? [v] : v.split(sep);
+        if (parts.length > 5) parts = parts.slice(0, 4).concat(parts.slice(4).join(sep));
+        for (let j = 0; j < 5; j++) out['o' + (j + 1)].push(S(parts[j]).trim().replace(/ {2,}/g, ' '));
+      }
+      return { out };
+    },
+    example: { in: ['AB12C3DEF-G11--AB12C3DEF-G11_NONMODEL_1.psd', 'AB12C3DEF-H22--AB12C3DEF-H22_NONMODEL_1.psd', 'XY98Z7QRS-T22--XY98Z7QRS-T22_MODEL_3.psd'] }
+  },
+  {
+    id: 'join', h: 250, title: 'Złącz nazwy do wyszukiwania w Lightroomie',
+    desc: 'Skleja listę w jeden tekst oddzielony przecinkami, gotowy do wklejenia w wyszukiwarkę (⌘F) w Lightroomie.',
+    cols: [{ key: 'in', label: 'Nazwy', kind: 'in', w: 460 }],
+    legend: [['h-red', 'spacja w nazwie: Lightroom jej nie znajdzie, wyszukaj tę nazwę osobno'], ['h-magenta', 'duplikat']],
+    resultBox: true,
+    copies: [['joined', 'Kopiuj wynik']],
+    compute(d) {
+      const a = (d.in || []).map(S), dup = dupClasses(a, 'h-magenta');
+      const cls = a.map((v, i) => v === '' ? '' : v.includes(' ') ? 'h-red' : dup[i]);
+      const names = a.filter(v => v !== ''), joined = names.join(', ');
+      return { cls: { in: cls }, summary: names.length ? 'Nazw: ' + names.length : '', resultText: joined, copies: { joined } };
+    },
+    example: { in: ['5901234567801', '5901234567802', 'kurtka zimowa', '5901234567802', '5901234567805'] }
+  },
+  {
+    id: 'keywords', h: 350, title: 'Rozdziel keywords z Lightrooma',
+    desc: 'Wklej słowa kluczowe skopiowane z Lightrooma, a strona rozłoży je na osobne wiersze i usunie gwiazdki.',
+    textarea: { label: 'Keywords z Lightrooma', placeholder: 'Wklej tutaj, np. 2100000000011*, 2100000000028*' },
+    settings: [{ key: 'sep', type: 'text', label: 'Separator', def: ',' }],
+    cols: [{ key: 'out', label: 'Pojedyncze keywords', kind: 'out', w: 460 }],
+    compute(d, s, ta) {
+      const sep = S(s.sep);
+      let parts = S(ta).split(/\r?\n/);
+      if (sep !== '') parts = parts.flatMap(p => p.split(sep));
+      const out = parts.map(p => p.split('*').join('').trim()).filter(p => p !== '');
+      return { out: { out }, summary: out.length ? 'Keywords: ' + out.length : '' };
+    },
+    example: { ta: '2100000000011*, 2100000000028*, 2100000000035*, 2100000000042*, 2100000000059*' }
+  },
+  {
+    id: 'lookup', h: 125, title: 'Wyszukaj wartość B dla A',
+    desc: 'Dla każdej unikalnej wartości z kolumny A podaje pierwszą wartość, która stoi obok niej w kolumnie B.',
+    cols: [
+      { key: 'a', label: 'Wartości A', kind: 'in', w: 190 }, { key: 'b', label: 'Wartości B', kind: 'in', w: 150 },
+      { key: 'u', label: 'Unikalne A', kind: 'out', w: 190 }, { key: 'v', label: 'Znalezione B', kind: 'out', w: 150 }
+    ],
+    compute(d) {
+      const m = new Map(), n = used(d.a);
+      for (let i = 0; i < n; i++) { const a = S(d.a[i]); if (a !== '' && !m.has(a)) m.set(a, S(d.b && d.b[i])); }
+      return { out: { u: [...m.keys()], v: [...m.values()] }, summary: m.size ? 'Unikalnych A: ' + m.size : '' };
+    },
+    example: { a: ['Aline_Red', 'Aline_Blue', 'Aline_Red', 'Bruno_Oak'], b: ['czerwony', 'niebieski', 'bordowy', 'dąb'] }
+  }
+];
+if (typeof module !== 'undefined') module.exports = { MODULES, parseTSV, toTSV, used };
+</script>
+
+<script id="ui">
+/* ===== Interfejs: karty, siatka z zaznaczaniem jak w arkuszu, schowek ===== */
+(function () {
+  const RH = 26, RNW = 46, MAX_ROWS = 100000, KEY = 'formuly.v1';
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const board = document.getElementById('board'), nav = document.getElementById('nav'), toastEl = document.getElementById('toast');
+  const cards = new Map();
+  let activeGrid = null, toastTimer = 0, started = false;
+
+  const prefs = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } })();
+  prefs.settings = prefs.settings || {}; prefs.hidden = prefs.hidden || []; prefs.order = prefs.order || [];
+  const modeBtn = document.getElementById('mode-toggle');
+  const applyMode = () => { const dark = prefs.mode === 'dark'; document.documentElement.dataset.mode = dark ? 'dark' : 'light'; modeBtn.textContent = dark ? 'Tryb jasny' : 'Tryb ciemny'; };
+  modeBtn.addEventListener('click', () => { prefs.mode = prefs.mode === 'dark' ? 'light' : 'dark'; applyMode(); savePrefs(); });
+  applyMode();
+  const savePrefs = () => { try { localStorage.setItem(KEY, JSON.stringify(prefs)); } catch (e) { /* brak pamięci przeglądarki: strona działa dalej */ } };
+
+  /* wklejone dane zostają w pamięci tej przeglądarki (localStorage), nigdzie nie są wysyłane */
+  const DATA_KEY = 'formuly.data.v1'; let dataTimer = 0, dataWarned = false;
+  function writeData() {
+    clearTimeout(dataTimer); dataTimer = 0; if (!started) return;
+    try {
+      const o = {}; cards.forEach((card, id) => { if (card.isExample) return; const sn = card.snap(); o[id] = { d: sn.d, ta: sn.ta }; });
+      localStorage.setItem(DATA_KEY, JSON.stringify(o));
+    } catch (e) {
+      try { localStorage.removeItem(DATA_KEY); } catch (e2) { /* brak pamięci przeglądarki */ }
+      if (!dataWarned && e && /quota/i.test(e.name + e.message)) { dataWarned = true; toast('Danych jest za dużo, żeby przeglądarka zapamiętała je po zamknięciu strony. Reszta działa normalnie.', true); }
+    }
+  }
+  const saveData = () => { clearTimeout(dataTimer); dataTimer = setTimeout(writeData, 400); };
+  addEventListener('pagehide', () => { if (dataTimer) writeData(); });
+  const loadData = () => { try { return JSON.parse(localStorage.getItem(DATA_KEY)) || {}; } catch (e) { return {}; } };
+
+  function toast(msg, warn) {
+    toastEl.textContent = msg; toastEl.className = 'toast show' + (warn ? ' warn' : '');
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastEl.className = 'toast'; }, warn ? 3600 : 1900);
+  }
+  const rowsWord = n => n === 1 ? '1 wiersz' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? n + ' wiersze' : n + ' wierszy';
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* niżej zapasowa metoda */ }
+    const ta = el('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;left:-999px;top:0;opacity:0';
+    document.body.append(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    ta.remove(); return ok;
+  }
+
+  const sbw = (() => { const d = el('div'); d.style.cssText = 'position:absolute;top:-99px;width:60px;height:60px;overflow-y:scroll'; document.body.append(d); const w = d.offsetWidth - d.clientWidth; d.remove(); return w; })();
+
+  /* ---------- siatka ---------- */
+  class Grid {
+    constructor(card) {
+      this.card = card; const saved = (prefs.widths && prefs.widths[card.mod.id]) || {};
+      this.cols = card.mod.cols.map(c => Object.assign({}, c, { w0: c.w, w: saved[c.key] >= 50 ? saved[c.key] : c.w }));
+      this.data = {}; this.cols.forEach(c => { if (c.kind === 'in') this.data[c.key] = []; });
+      this.res = {}; this.sel = null; this.nRows = 100; this.undoStack = []; this.redoStack = []; this.editing = null; this.raf = 0;
+      this.offs = []; let x = RNW; this.cols.forEach(c => { this.offs.push(x); x += c.w; }); this.width = x;
+
+      const root = this.root = el('div', 'grid');
+      const trap = this.trap = el('textarea', 'trap'); trap.value = ' '; trap.setAttribute('aria-label', 'Siatka: ' + card.mod.title); trap.id = card.mod.id + '-grid';
+      trap.setAttribute('autocomplete', 'off'); trap.setAttribute('spellcheck', 'false');
+      const head = this.head = el('div', 'ghead'); head.style.width = this.width + 'px';
+      this.corner = el('div', 'corner'); this.corner.title = 'Zaznacz wszystko'; head.append(this.corner);
+      this.chs = this.cols.map((c, i) => {
+        const h = el('div', 'ch ' + c.kind); h.style.width = c.w + 'px'; h.dataset.c = i;
+        h.append(el('span', '', c.label), el('span', 'tag', c.kind === 'in' ? 'wklej' : 'wynik'));
+        const rz = el('span', 'rz'); rz.title = 'Przeciągnij, żeby zmienić szerokość. Dwuklik dopasowuje do treści.';
+        rz.addEventListener('mousedown', e => this.onResize(e, i));
+        rz.addEventListener('dblclick', e => { e.stopPropagation(); this.autoFit(i); });
+        h.append(rz); head.append(h); return h;
+      });
+      const view = this.view = el('div', 'gview'); view.style.width = (this.width + sbw) + 'px';
+      const space = this.space = el('div', 'gspace'); space.style.width = this.width + 'px';
+      this.rowsEl = el('div'); this.selbox = el('div', 'selbox'); space.append(this.rowsEl, this.selbox); view.append(space);
+      root.append(trap, head, view);
+
+      view.addEventListener('scroll', () => this.schedule());
+      view.addEventListener('mousedown', e => this.onDown(e, null));
+      view.addEventListener('dblclick', e => { if (e.target !== (this.editing && this.editing.input)) this.startEdit(null); });
+      head.addEventListener('mousedown', e => this.onDown(e, e.target.closest('.corner') ? 'all' : 'col'));
+      trap.addEventListener('keydown', e => this.onKey(e));
+      trap.addEventListener('copy', e => this.onCopy(e, false));
+      trap.addEventListener('cut', e => this.onCopy(e, true));
+      trap.addEventListener('paste', e => { e.preventDefault(); this.paste((e.clipboardData || window.clipboardData).getData('text/plain')); });
+      trap.addEventListener('input', () => { trap.value = ' '; trap.select(); });
+      trap.addEventListener('focus', () => trap.select());
+      if (window.ResizeObserver) new ResizeObserver(() => this.schedule()).observe(view);
+    }
+
+    /* szerokość kolumn: przeciąganie krawędzi nagłówka, jak w arkuszu */
+    setWidth(i, w) {
+      this.cols[i].w = clamp(Math.round(w), 50, 1000);
+      let x = RNW; this.cols.forEach((c, k) => { this.offs[k] = x; x += c.w; this.chs[k].style.width = c.w + 'px'; }); this.width = x;
+      this.head.style.width = x + 'px'; this.space.style.width = x + 'px'; this.view.style.width = (x + sbw) + 'px'; this.render();
+    }
+    saveWidths() { prefs.widths = prefs.widths || {}; const o = {}; this.cols.forEach(c => { o[c.key] = c.w; }); prefs.widths[this.card.mod.id] = o; savePrefs(); }
+    resetWidths() { this.cols.forEach(c => { c.w = c.w0; }); this.setWidth(0, this.cols[0].w0); }
+    onResize(e, i) {
+      if (e.button !== 0) return; e.preventDefault(); e.stopPropagation(); this.commitEdit(false);
+      const x0 = e.clientX, w0 = this.cols[i].w;
+      const move = ev => this.setWidth(i, w0 + ev.clientX - x0);
+      const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); this.saveWidths(); };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
+    autoFit(i) {
+      let n = this.cols[i].label.length + 8; const end = this.lastUsed(i, i);
+      for (let r = 0; r < end; r++) n = Math.max(n, this.get(r, i).length);
+      this.setWidth(i, Math.min(700, n * 7.6 + 18)); this.saveWidths();
+    }
+
+    get(r, c) { const col = this.cols[c]; const a = col.kind === 'in' ? this.data[col.key] : (this.res.out && this.res.out[col.key]); const v = a && a[r]; return v == null ? '' : String(v); }
+    set(c, r, v) { const a = this.data[this.cols[c].key]; if (!a || r >= MAX_ROWS) return; while (a.length < r) a.push(''); a[r] = v; }
+    range() { const s = this.sel; return { r1: Math.min(s.r1, s.r2), r2: Math.max(s.r1, s.r2), c1: Math.min(s.c1, s.c2), c2: Math.max(s.c1, s.c2) }; }
+    lastUsed(c1, c2) { let n = 0; for (let c = c1; c <= c2; c++) { const col = this.cols[c]; n = Math.max(n, used(col.kind === 'in' ? this.data[col.key] : (this.res.out && this.res.out[col.key]))); } return n; }
+    firstIn() { const i = this.cols.findIndex(c => c.kind === 'in'); return i < 0 ? 0 : i; }
+
+    activate() {
+      if (activeGrid && activeGrid !== this) activeGrid.clearSel();
+      activeGrid = this; this.trap.focus({ preventScroll: true }); this.trap.select();
+    }
+    clearSel() { this.commitEdit(false); this.sel = null; this.render(); this.card.updateFoot(); }
+    selChanged() { this.render(); this.card.updateFoot(); }
+
+    hit(x, y) {
+      const rect = this.view.getBoundingClientRect();
+      const r = clamp(Math.floor((y - rect.top + this.view.scrollTop) / RH), 0, this.nRows - 1);
+      const xx = x - rect.left; let c = 0;
+      for (let i = 0; i < this.cols.length; i++) if (this.offs[i] <= xx) c = i;
+      return { r, c, inRn: xx < RNW };
+    }
+
+    onDown(e, mode) {
+      if (e.button !== 0) return;
+      if (this.editing && e.target === this.editing.input) return;
+      e.preventDefault(); this.commitEdit(false); this.activate();
+      const last = this.cols.length - 1, p = this.hit(e.clientX, e.clientY);
+      if (mode === 'all') { this.sel = { r1: 0, c1: 0, r2: this.nRows - 1, c2: last }; this.selChanged(); return; }
+      if (mode === 'col') { const h = e.target.closest('.ch'); if (!h) return; p.c = +h.dataset.c; }
+      if (!mode) mode = p.inRn ? 'row' : 'cell';
+      const ext = e.shiftKey && this.sel;
+      if (mode === 'cell') { if (ext) { this.sel.r2 = p.r; this.sel.c2 = p.c; } else this.sel = { r1: p.r, c1: p.c, r2: p.r, c2: p.c }; }
+      if (mode === 'row') { if (ext) { this.sel.r2 = p.r; this.sel.c1 = 0; this.sel.c2 = last; } else this.sel = { r1: p.r, c1: 0, r2: p.r, c2: last }; }
+      if (mode === 'col') { if (ext) { this.sel.c2 = p.c; this.sel.r1 = 0; this.sel.r2 = this.nRows - 1; } else this.sel = { r1: 0, c1: p.c, r2: this.nRows - 1, c2: p.c }; }
+      this.selChanged();
+      let lx = e.clientX, ly = e.clientY;
+      const apply = () => {
+        const q = this.hit(lx, ly), s = this.sel; if (!s) return;
+        if (mode !== 'col') s.r2 = q.r; if (mode !== 'row') s.c2 = q.c; this.render();
+      };
+      const move = ev => { lx = ev.clientX; ly = ev.clientY; apply(); };
+      const timer = setInterval(() => {
+        if (mode === 'col') return; const rect = this.view.getBoundingClientRect();
+        if (ly < rect.top) { this.view.scrollTop -= RH * 2; apply(); } else if (ly > rect.bottom) { this.view.scrollTop += RH * 2; apply(); }
+      }, 50);
+      const up = () => { clearInterval(timer); document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); this.selChanged(); };
+      document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    }
+
+    scrollToRow(r) {
+      const v = this.view;
+      if (r * RH < v.scrollTop) v.scrollTop = r * RH; else if ((r + 1) * RH > v.scrollTop + v.clientHeight) v.scrollTop = (r + 1) * RH - v.clientHeight;
+    }
+    move(dr, dc, extend) {
+      const s = this.sel; if (!s) return false; const last = this.cols.length - 1;
+      const r0 = extend ? s.r2 : s.r1, c0 = extend ? s.c2 : s.c1, r = clamp(r0 + dr, 0, this.nRows - 1), c = clamp(c0 + dc, 0, last);
+      const moved = r !== r0 || c !== c0;
+      if (extend) { s.r2 = r; s.c2 = c; } else this.sel = { r1: r, c1: c, r2: r, c2: c };
+      this.scrollToRow(r); this.selChanged(); return moved;
+    }
+
+    onKey(e) {
+      if (e.isComposing) return;
+      const k = e.key, meta = e.metaKey || e.ctrlKey;
+      if (!this.sel) { if (k.startsWith('Arrow') || k === 'Enter') { const c = this.firstIn(); this.sel = { r1: 0, c1: c, r2: 0, c2: c }; this.selChanged(); e.preventDefault(); } return; }
+      const s = this.sel, last = this.cols.length - 1;
+      if (meta) {
+        const lk = k.toLowerCase();
+        if (lk === 'a') { this.sel = { r1: 0, c1: 0, r2: this.nRows - 1, c2: last }; this.selChanged(); e.preventDefault(); }
+        else if (lk === 'z') { e.preventDefault(); e.shiftKey ? this.card.redo() : this.card.undo(); }
+        else if (lk === 'y') { e.preventDefault(); this.card.redo(); }
+        else if (k.startsWith('Arrow')) {
+          e.preventDefault(); const cur = e.shiftKey ? s.c2 : s.c1, end = Math.max(0, this.lastUsed(cur, cur) - 1);
+          const big = 1e7; this.move(k === 'ArrowUp' ? -big : k === 'ArrowDown' ? end - (e.shiftKey ? s.r2 : s.r1) : 0, k === 'ArrowLeft' ? -big : k === 'ArrowRight' ? big : 0, e.shiftKey);
+        }
+        return;
+      }
+      const page = Math.max(1, Math.floor(this.view.clientHeight / RH) - 1);
+      switch (k) {
+        case 'ArrowUp': e.preventDefault(); this.move(-1, 0, e.shiftKey); break;
+        case 'ArrowDown': e.preventDefault(); this.move(1, 0, e.shiftKey); break;
+        case 'ArrowLeft': e.preventDefault(); this.move(0, -1, e.shiftKey); break;
+        case 'ArrowRight': e.preventDefault(); this.move(0, 1, e.shiftKey); break;
+        case 'PageUp': e.preventDefault(); this.move(-page, 0, e.shiftKey); break;
+        case 'PageDown': e.preventDefault(); this.move(page, 0, e.shiftKey); break;
+        case 'Tab': if (this.move(0, e.shiftKey ? -1 : 1, false)) e.preventDefault(); break;
+        case 'Enter': e.preventDefault(); if (this.cols[s.c1].kind === 'in') this.startEdit(null); else this.move(1, 0, false); break;
+        case 'F2': e.preventDefault(); this.startEdit(null); break;
+        case 'Delete': case 'Backspace': e.preventDefault(); this.clearCells(); break;
+        case 'Escape': break;
+        default: if (k.length === 1) { if (!this.startEdit('')) e.preventDefault(); }
+      }
+    }
+
+    startEdit(initial) {
+      const s = this.sel; if (!s) return false;
+      const c = s.c1, r = s.r1, col = this.cols[c];
+      if (col.kind !== 'in') { toast('To kolumna z wynikiem. Wpisuj i wklejaj w kolumnach z etykietą „wklej”.', true); return false; }
+      this.sel = { r1: r, c1: c, r2: r, c2: c }; this.scrollToRow(r); this.render();
+      const input = el('input', 'editor'); input.type = 'text'; input.setAttribute('aria-label', col.label + ', wiersz ' + (r + 1));
+      input.setAttribute('autocomplete', 'off'); input.setAttribute('spellcheck', 'false');
+      const orig = this.get(r, c); input.value = initial == null ? orig : initial;
+      input.style.left = this.offs[c] + 'px'; input.style.top = (r * RH) + 'px'; input.style.width = Math.max(col.w, 120) + 'px';
+      this.space.append(input); this.editing = { input, r, c, orig };
+      input.addEventListener('keydown', e => {
+        e.stopPropagation();
+        if (e.key === 'Enter') { e.preventDefault(); this.commitEdit(true); this.move(1, 0, false); }
+        else if (e.key === 'Tab') { e.preventDefault(); this.commitEdit(true); this.move(0, e.shiftKey ? -1 : 1, false); }
+        else if (e.key === 'Escape') { e.preventDefault(); input.value = orig; this.commitEdit(true); }
+      });
+      input.addEventListener('blur', () => this.commitEdit(false));
+      input.focus({ preventScroll: true });
+      return true;
+    }
+    commitEdit(refocus) {
+      const ed = this.editing; if (!ed) return;
+      this.editing = null; const v = ed.input.value; ed.input.remove();
+      if (v !== ed.orig) this.card.mutate(() => this.set(ed.c, ed.r, v));
+      if (refocus) this.activate();
+    }
+
+    clearCells() {
+      const g = this.range(); let any = false;
+      for (let c = g.c1; c <= g.c2; c++) if (this.cols[c].kind === 'in') any = true;
+      if (!any) { toast('Wyniku nie trzeba kasować. Usuń dane z kolumn z etykietą „wklej”.', true); return; }
+      this.card.mutate(() => {
+        for (let c = g.c1; c <= g.c2; c++) { const col = this.cols[c]; if (col.kind !== 'in') continue; const a = this.data[col.key]; for (let r = g.r1; r <= Math.min(g.r2, a.length - 1); r++) a[r] = ''; }
+      });
+    }
+
+    selectionRows() {
+      const g = this.range(), end = Math.max(g.r1, Math.min(g.r2, this.lastUsed(g.c1, g.c2) - 1)), rows = [];
+      for (let r = g.r1; r <= end; r++) { const row = []; for (let c = g.c1; c <= g.c2; c++) row.push(this.get(r, c)); rows.push(row); }
+      return rows;
+    }
+    onCopy(e, cut) {
+      if (!this.sel) return;
+      e.preventDefault(); const rows = this.selectionRows();
+      (e.clipboardData || window.clipboardData).setData('text/plain', toTSV(rows));
+      this.selbox.classList.add('copied'); setTimeout(() => this.selbox.classList.remove('copied'), 900);
+      toast((cut ? 'Wycięto ' : 'Skopiowano ') + rowsWord(rows.length));
+      if (cut) this.clearCells();
+    }
+
+    paste(text) {
+      const rows = parseTSV(text); if (!rows.length) { toast('Schowek jest pusty.', true); return; }
+      if (!this.sel) { const c = this.firstIn(); this.sel = { r1: 0, c1: c, r2: 0, c2: c }; }
+      const g = this.range(), width = Math.max(...rows.map(r => r.length));
+      const single = rows.length === 1 && width === 1, whole = g.r2 - g.r1 >= this.nRows - 1;
+      let targets = 0, skipped = 0;
+      for (let j = 0; j < width; j++) { const col = this.cols[g.c1 + j]; if (!col) continue; if (col.kind === 'in') targets++; else skipped++; }
+      if (!targets) { toast('Tu jest wynik, nie da się tu wklejać. Zaznacz komórkę w kolumnie z etykietą „wklej”.', true); return; }
+      const count = Math.min(rows.length, MAX_ROWS - g.r1);
+      this.card.mutate(() => {
+        const r0 = this.card.wasExample ? 0 : g.r1;
+        if (single && !whole && (g.r2 > g.r1 || g.c2 > g.c1)) {
+          for (let c = g.c1; c <= g.c2; c++) if (this.cols[c].kind === 'in') for (let r = g.r1; r <= g.r2; r++) this.set(c, r, rows[0][0]);
+          return;
+        }
+        for (let i = 0; i < count; i++) for (let j = 0; j < width; j++) {
+          const c = g.c1 + j; if (c >= this.cols.length || this.cols[c].kind !== 'in') continue;
+          this.set(c, r0 + i, rows[i][j] == null ? '' : rows[i][j]);
+        }
+        if (!(single && (g.r2 > g.r1 || g.c2 > g.c1))) this.sel = { r1: r0, c1: g.c1, r2: r0 + count - 1, c2: Math.min(this.cols.length - 1, g.c1 + width - 1) };
+      });
+      this.scrollToRow(this.sel.r1);
+      toast('Wklejono ' + rowsWord(count) + (skipped ? '. Kolumny z wynikiem pominięto.' : '') + (count < rows.length ? ' Limit to ' + MAX_ROWS + ' wierszy.' : ''));
+    }
+
+    layout() {
+      let n = 0; this.cols.forEach((c, i) => { n = Math.max(n, this.lastUsed(i, i)); });
+      this.nRows = Math.min(MAX_ROWS, Math.max(100, n + 50));
+      this.space.style.height = (this.nRows * RH) + 'px';
+      if (this.sel) { const m = this.nRows - 1; this.sel.r1 = Math.min(this.sel.r1, m); this.sel.r2 = Math.min(this.sel.r2, m); }
+    }
+    schedule() { if (this.raf) return; this.raf = requestAnimationFrame(() => { this.raf = 0; this.render(); }); }
+    render() {
+      const v = this.view, first = Math.max(0, Math.floor(v.scrollTop / RH) - 3), lastRow = Math.min(this.nRows - 1, Math.ceil((v.scrollTop + (v.clientHeight || 260)) / RH) + 3);
+      const g = this.sel ? this.range() : null, s = this.sel, frag = document.createDocumentFragment();
+      const cls = this.res.cls || {}, bg = this.res.bg || {};
+      for (let r = first; r <= lastRow; r++) {
+        const row = el('div', 'row'); row.style.top = (r * RH) + 'px';
+        const inRow = g && r >= g.r1 && r <= g.r2;
+        row.append(el('div', 'rn' + (inRow ? ' on' : ''), r + 1));
+        for (let c = 0; c < this.cols.length; c++) {
+          const col = this.cols[c], val = this.get(r, c);
+          let k = 'cell ' + col.kind; const hc = cls[col.key] && cls[col.key][r]; if (hc && val !== '') k += ' ' + hc;
+          if (inRow && c >= g.c1 && c <= g.c2) k += (r === s.r1 && c === s.c1) ? ' sel act' : ' sel';
+          const cell = el('div', k); cell.style.width = col.w + 'px';
+          if (val !== '') {
+            cell.textContent = col.ws ? val.replace(/ /g, '·').replace(/\t/g, '⇥').replace(/\n/g, '↵') : val.replace(/\n/g, '↵');
+            if (val.length * 7.6 > col.w - 14) cell.title = val;
+            const b = bg[col.key] && bg[col.key][r]; if (b) { cell.style.background = b; cell.classList.add('h-scale'); }
+          }
+          row.append(cell);
+        }
+        frag.append(row);
+      }
+      this.rowsEl.replaceChildren(frag);
+      const sb = this.selbox;
+      if (g) {
+        sb.style.display = 'block'; sb.style.left = (this.offs[g.c1] - 1) + 'px'; sb.style.top = (g.r1 * RH - 1) + 'px';
+        sb.style.width = (this.offs[g.c2] + this.cols[g.c2].w - this.offs[g.c1] + 1) + 'px'; sb.style.height = ((g.r2 - g.r1 + 1) * RH + 1) + 'px';
+      } else sb.style.display = 'none';
+      this.chs.forEach((h, i) => h.classList.toggle('on', !!g && i >= g.c1 && i <= g.c2));
+    }
+  }
+
+  /* ---------- karta narzędzia ---------- */
+  class Card {
+    constructor(mod) {
+      this.mod = mod; this.isExample = false; this.wasExample = false;
+      const st = this.settings = Object.assign({}, prefs.settings[mod.id]);
+      (mod.settings || []).forEach(s => { if (st[s.key] == null) st[s.key] = s.def; });
+
+      const root = this.root = el('section', 'card'); root.dataset.id = mod.id; root.style.setProperty('--h', mod.h);
+      root.setAttribute('aria-labelledby', mod.id + '-title');
+      const head = el('div', 'card-head');
+      const grip = el('button', 'grip', '⠿'); grip.type = 'button'; grip.draggable = true; grip.title = 'Przeciągnij, żeby zmienić kolejność'; grip.setAttribute('aria-label', 'Przeciągnij, żeby zmienić kolejność');
+      const h2 = el('h2', '', mod.title); h2.id = mod.id + '-title';
+      const mk = (txt, label, fn) => { const b = el('button', 'icon', txt); b.type = 'button'; b.title = label; b.setAttribute('aria-label', label); b.addEventListener('click', fn); return b; };
+      head.append(grip, h2, mk('←', 'Przesuń wcześniej', () => this.shift(-1)), mk('→', 'Przesuń dalej', () => this.shift(1)), mk('✕', 'Ukryj to narzędzie', () => setHidden(mod.id, true)));
+      root.append(head, el('p', 'desc', mod.desc));
+      this.badge = el('span', 'badge', 'Przykład, zniknie po wklejeniu danych'); root.append(this.badge);
+
+      if (mod.settings) {
+        const box = el('div', 'settings');
+        mod.settings.forEach(s => {
+          const id = mod.id + '-' + s.key;
+          if (s.type === 'seg') {
+            const f = el('div', 'field'); const lab = el('span', '', s.label); lab.id = id + '-label';
+            const seg = el('div', 'seg'); seg.setAttribute('role', 'radiogroup'); seg.setAttribute('aria-labelledby', lab.id);
+            s.options.forEach(([val, txt]) => {
+              const b = el('button', '', txt); b.type = 'button'; b.id = id + '-' + val; b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(st[s.key] === val));
+              b.addEventListener('click', () => { st[s.key] = val; seg.querySelectorAll('button').forEach(x => x.setAttribute('aria-checked', String(x === b))); this.settingChanged(); });
+              seg.append(b);
+            });
+            f.append(lab, seg); box.append(f);
+          } else {
+            const f = el('label', 'field'); f.htmlFor = id; f.append(el('span', '', s.label));
+            const inp = el('input'); inp.id = id; inp.type = s.type === 'num' ? 'number' : 'text'; if (s.type === 'num') { inp.min = 0; inp.step = 1; } inp.value = st[s.key];
+            inp.setAttribute('autocomplete', 'off'); inp.setAttribute('spellcheck', 'false');
+            inp.addEventListener('input', () => { st[s.key] = inp.value; this.settingChanged(); });
+            f.append(inp); box.append(f);
+          }
+        });
+        root.append(box);
+      }
+      if (mod.textarea) {
+        const ta = this.ta = el('textarea', 'ta'); ta.id = mod.id + '-ta'; ta.placeholder = mod.textarea.placeholder; ta.setAttribute('aria-label', mod.textarea.label); ta.setAttribute('spellcheck', 'false');
+        ta.addEventListener('focus', () => { if (this.isExample) ta.select(); });
+        ta.addEventListener('input', () => { this.isExample = false; this.changed(); });
+        root.append(ta);
+      }
+
+      const actions = el('div', 'actions');
+      const btn = (txt, cls, fn) => { const b = el('button', 'btn ' + cls, txt); b.type = 'button'; b.addEventListener('click', fn); actions.append(b); return b; };
+      const outCols = mod.cols.filter(c => c.kind === 'out');
+      let first = true;
+      if (outCols.length) { btn('Kopiuj wynik', 'primary', () => this.copyOut()); first = false; }
+      (mod.copies || []).forEach(([key, label]) => { btn(label, first ? 'primary' : '', () => this.copyNamed(key)); first = false; });
+      btn('Wyczyść', '', () => this.clear());
+      btn('Pokaż przykład', 'quiet', () => this.loadExample(true));
+      root.append(actions);
+
+      if (mod.legend) {
+        const lg = el('div', 'legend');
+        mod.legend.forEach(([cls, txt]) => { const s = el('span'); s.append(el('i', 'sw ' + cls, cls === 'h-navy' ? 'Aa' : ''), document.createTextNode(txt)); lg.append(s); });
+        root.append(lg);
+      }
+      this.grid = new Grid(this); root.append(this.grid.root);
+      if (mod.resultBox) { this.resultEl = el('div', 'result'); this.resultEl.setAttribute('aria-label', 'Złączony tekst'); root.append(this.resultEl); }
+      const foot = el('div', 'foot'); this.sumEl = el('span'); this.selEl = el('span'); foot.append(this.sumEl, this.selEl); root.append(foot);
+
+      grip.addEventListener('dragstart', e => {
+        dragging = root; root.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move';
+        try { e.dataTransfer.setData('text/plain', mod.id); e.dataTransfer.setDragImage(root, 24, 20); } catch (err) { /* nieobsługiwane: przeciąganie działa dalej */ }
+      });
+      grip.addEventListener('dragend', () => { root.classList.remove('dragging'); dragging = null; saveOrder(); });
+    }
+
+    snap() { const d = {}; for (const k in this.grid.data) d[k] = this.grid.data[k].slice(); return { d, ta: this.ta ? this.ta.value : '', ex: this.isExample }; }
+    restore(s) { for (const k in this.grid.data) this.grid.data[k] = (s.d[k] || []).slice(); if (this.ta) this.ta.value = s.ta || ''; this.isExample = !!s.ex; this.changed(); }
+    wipe() { for (const k in this.grid.data) this.grid.data[k] = []; if (this.ta) this.ta.value = ''; }
+    mutate(fn) {
+      const g = this.grid; g.undoStack.push(this.snap()); if (g.undoStack.length > 40) g.undoStack.shift(); g.redoStack.length = 0;
+      this.wasExample = this.isExample; if (this.isExample) { this.wipe(); this.isExample = false; }
+      fn(); this.wasExample = false; this.changed();
+    }
+    undo() { const g = this.grid; if (!g.undoStack.length) { toast('Nie ma czego cofać.'); return; } g.redoStack.push(this.snap()); this.restore(g.undoStack.pop()); toast('Cofnięto'); }
+    redo() { const g = this.grid; if (!g.redoStack.length) return; g.undoStack.push(this.snap()); this.restore(g.redoStack.pop()); toast('Przywrócono'); }
+    changed() {
+      const g = this.grid; for (const k in g.data) { const a = g.data[k]; a.length = used(a); }
+      this.recompute(); registerHot(); saveData();
+    }
+    settingChanged() { prefs.settings[this.mod.id] = this.settings; savePrefs(); this.recompute(); }
+    recompute() {
+      const g = this.grid; let res;
+      try { res = this.mod.compute(g.data, this.settings, this.ta ? this.ta.value : '') || {}; } catch (e) { res = { summary: 'Nie udało się przeliczyć: ' + e.message }; }
+      g.res = res; g.layout(); g.render();
+      this.badge.hidden = !this.isExample;
+      if (this.resultEl) this.resultEl.textContent = res.resultText || '';
+      this.updateFoot();
+    }
+    updateFoot() {
+      const g = this.grid, res = g.res || {}; let n = 0;
+      g.cols.forEach((c, i) => { if (c.kind === 'in') n = Math.max(n, g.lastUsed(i, i)); });
+      this.sumEl.textContent = res.summary != null && res.summary !== '' ? res.summary : (n ? 'Wierszy z danymi: ' + n : (this.ta ? '' : 'Pusto. Kliknij komórkę i wklej dane.'));
+      let t = '';
+      if (g.sel) {
+        const r = g.range(), cells = (r.r2 - r.r1 + 1) * (r.c2 - r.c1 + 1);
+        if (cells > 1) { let filled = 0; const end = Math.min(r.r2, g.lastUsed(r.c1, r.c2) - 1); for (let i = r.r1; i <= end; i++) for (let c = r.c1; c <= r.c2; c++) if (g.get(i, c) !== '') filled++; t = 'Zaznaczone niepuste komórki: ' + filled; }
+      }
+      this.selEl.textContent = t;
+    }
+    outText() {
+      const g = this.grid, idx = []; g.cols.forEach((c, i) => { if (c.kind === 'out') idx.push(i); });
+      let n = 0; idx.forEach(i => { n = Math.max(n, g.lastUsed(i, i)); });
+      const rows = []; for (let r = 0; r < n; r++) rows.push(idx.map(i => g.get(r, i)));
+      return { text: toTSV(rows), n };
+    }
+    async copyOut() {
+      const o = this.outText(); if (!o.n) { toast('Nie ma jeszcze wyniku do skopiowania.', true); return; }
+      toast(await copyText(o.text) ? 'Skopiowano wynik: ' + rowsWord(o.n) : 'Przeglądarka zablokowała kopiowanie. Zaznacz kolumnę z wynikiem i naciśnij ⌘C.', false);
+    }
+    async copyNamed(key) {
+      const t = (this.grid.res.copies || {})[key] || ''; if (!t) { toast('Nie ma nic do skopiowania.', true); return; }
+      toast(await copyText(t) ? 'Skopiowano' : 'Przeglądarka zablokowała kopiowanie. Zaznacz tekst i naciśnij ⌘C.');
+    }
+    clear() {
+      const had = this.isExample; this.mutate(() => this.wipe()); if (had) this.grid.undoStack.pop();
+      const g = this.grid, c = g.firstIn(); g.view.scrollTop = 0;
+      if (!this.ta) { g.activate(); g.sel = { r1: 0, c1: c, r2: 0, c2: c }; g.selChanged(); toast('Wyczyszczono. Możesz od razu wkleić dane, ⌘Z cofa.'); }
+      else { this.ta.focus(); toast('Wyczyszczono.'); }
+    }
+    loadExample(byUser) {
+      const ex = this.mod.example || {}, g = this.grid;
+      const put = () => { this.wipe(); for (const k in g.data) g.data[k] = (ex[k] || []).slice(); if (this.ta) this.ta.value = ex.ta || ''; };
+      if (byUser) { this.mutate(put); this.isExample = true; this.recompute(); g.view.scrollTop = 0; } else { put(); this.isExample = true; this.changed(); }
+    }
+    shift(dir) {
+      let sib = this.root; do { sib = dir < 0 ? sib.previousElementSibling : sib.nextElementSibling; } while (sib && sib.hidden);
+      if (!sib) return; board.insertBefore(this.root, dir < 0 ? sib : sib.nextElementSibling); saveOrder();
+      this.root.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+    }
+  }
+
+  /* ---------- kolejność, ukrywanie ---------- */
+  let dragging = null;
+  const saveOrder = () => { prefs.order = [...board.children].map(c => c.dataset.id); savePrefs(); };
+  board.addEventListener('dragover', e => {
+    if (!dragging) return; e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    const over = e.target.closest ? e.target.closest('.card') : null; if (!over || over === dragging) return;
+    const rect = over.getBoundingClientRect(), before = e.clientX < rect.left + rect.width / 2;
+    const ref = before ? over : over.nextElementSibling; if (ref !== dragging && dragging.nextElementSibling !== ref) board.insertBefore(dragging, ref);
+  });
+  board.addEventListener('wheel', e => { // zwykłe kółko myszy poza siatką przewija rząd kart w bok
+    if (e.deltaX || e.shiftKey || e.ctrlKey || e.metaKey || (e.target.closest && e.target.closest('.gview,.ta,.result'))) return;
+    const card = e.target.closest && e.target.closest('.card'); if (card && card.scrollHeight > card.clientHeight + 1) return;
+    board.scrollLeft += e.deltaY; e.preventDefault();
+  }, { passive: false });
+  board.addEventListener('drop', e => { if (dragging) e.preventDefault(); });
+
+  const chips = new Map();
+  function setHidden(id, hidden) {
+    const card = cards.get(id); card.root.hidden = hidden; chips.get(id).setAttribute('aria-pressed', String(!hidden));
+    prefs.hidden = [...cards.keys()].filter(k => cards.get(k).root.hidden); savePrefs();
+    if (!hidden) { card.grid.render(); card.root.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+    else if (activeGrid === card.grid) { activeGrid.clearSel(); activeGrid = null; }
+  }
+
+  document.addEventListener('mousedown', e => {
+    if (activeGrid && !(e.target.closest && e.target.closest('.grid'))) { activeGrid.clearSel(); activeGrid = null; }
+  }, true); // faza przechwytywania: zanim siatka przerysuje klikniętą komórkę
+
+  /* ---------- stan przy odświeżeniu strony przez nową wersję ---------- */
+  const hot = window.claude && window.claude.hot;
+  function collect() {
+    const out = { cards: {} }; let cells = 0;
+    cards.forEach((card, id) => { if (card.isExample) return; const s = card.snap(); for (const k in s.d) cells += s.d[k].length; out.cards[id] = { d: s.d, ta: s.ta }; });
+    return cells > 60000 ? {} : out;
+  }
+  function registerHot() { try { if (hot && hot.snapshot) hot.snapshot(collect); } catch (e) { /* bez tego strona działa normalnie */ } }
+
+  function start(saved) {
+    if (started) return; started = true;
+    const byId = new Map(MODULES.map(m => [m.id, m]));
+    const order = prefs.order.filter(id => byId.has(id)); MODULES.forEach(m => { if (!order.includes(m.id)) order.push(m.id); });
+    MODULES.forEach(m => {
+      const chip = el('button', 'chip', m.title); chip.type = 'button'; chip.style.setProperty('--h', m.h); chip.id = 'chip-' + m.id;
+      chip.title = 'Pokaż lub ukryj'; chip.setAttribute('aria-pressed', 'true');
+      chip.addEventListener('click', () => setHidden(m.id, !cards.get(m.id).root.hidden));
+      chips.set(m.id, chip); nav.append(chip);
+    });
+    const reset = el('button', 'link', 'Przywróć układ'); reset.type = 'button'; reset.id = 'reset-layout';
+    reset.addEventListener('click', () => { delete prefs.widths; cards.forEach(c => c.grid.resetWidths()); MODULES.forEach(m => { board.append(cards.get(m.id).root); setHidden(m.id, false); }); saveOrder(); board.scrollTo({ left: 0 }); });
+    nav.append(reset);
+    order.forEach(id => { const card = new Card(byId.get(id)); cards.set(id, card); board.append(card.root); });
+    const sc = Object.assign({}, loadData(), (saved && saved.cards) || {});
+    cards.forEach((card, id) => {
+      if (sc[id] && sc[id].d) card.restore({ d: sc[id].d, ta: sc[id].ta, ex: false }); else card.loadExample(false);
+      if (prefs.hidden.includes(id)) { card.root.hidden = true; chips.get(id).setAttribute('aria-pressed', 'false'); }
+    });
+  }
+  if (hot && hot.ready) { try { hot.ready(d => start(d || {})); } catch (e) { start({}); } setTimeout(() => start({}), 1200); }
+  else start((hot && hot.data) || {});
+})();
+</script>
+</body>
+</html>
